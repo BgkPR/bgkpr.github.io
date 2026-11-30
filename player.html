@@ -1,6 +1,164 @@
 <!doctype html>
 <html lang="en">
+<div id="err-toast-wrap" style="
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  z-index: 999999;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 420px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  pointer-events: none;
+"></div>
 <head>
+<script>
+  (function () {
+    const DURATION_MS = 8000;
+    const pendingQueue = [];
+    let wrap = null;
+
+    function ensureContainer() {
+      if (wrap && document.body && document.body.contains(wrap)) return wrap;
+      if (!document.body) return null;
+
+      wrap = document.getElementById("err-toast-wrap");
+      if (!wrap) {
+        wrap = document.createElement("div");
+        wrap.id = "err-toast-wrap";
+        wrap.style.cssText = [
+          "position:fixed",
+          "bottom:16px",
+          "right:16px",
+          "z-index:2147483647",
+          "display:flex",
+          "flex-direction:column",
+          "gap:10px",
+          "max-width:420px",
+          "font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace",
+          "font-size:12px",
+          "pointer-events:none"
+        ].join(";");
+        document.body.appendChild(wrap);
+      }
+
+      while (pendingQueue.length > 0) {
+        const item = pendingQueue.shift();
+        renderToast(item.title, item.detail);
+      }
+      return wrap;
+    }
+
+    function renderToast(title, detail) {
+      const container = ensureContainer();
+      if (!container) {
+        pendingQueue.push({ title, detail });
+        return;
+      }
+
+      const card = document.createElement("div");
+      card.style.cssText = [
+        "background:#1a1113",
+        "color:#ffdce0",
+        "border:1px solid #ff4d5e",
+        "border-radius:6px",
+        "box-shadow:0 8px 24px rgba(0,0,0,0.6)",
+        "overflow:hidden",
+        "pointer-events:auto",
+        "opacity:1",
+        "transition:opacity 0.25s ease"
+      ].join(";");
+
+      const body = document.createElement("div");
+      body.style.cssText = "padding:10px 12px;word-break:break-word;";
+
+      const header = document.createElement("div");
+      header.style.cssText = "display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-weight:bold;color:#ff6b7a;";
+      header.textContent = title;
+
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.textContent = "×";
+      closeBtn.style.cssText = "background:none;border:none;color:#ffdce0;font-size:16px;cursor:pointer;padding:0 0 0 8px;line-height:1;";
+
+      let dismissed = false;
+      function removeCard() {
+        if (dismissed) return;
+        dismissed = true;
+        card.style.opacity = "0";
+        setTimeout(() => card.remove(), 250);
+      }
+
+      closeBtn.onclick = removeCard;
+      header.appendChild(closeBtn);
+
+      const msg = document.createElement("div");
+      msg.style.cssText = "white-space:pre-wrap;max-height:140px;overflow-y:auto;line-height:1.4;";
+      msg.textContent = detail;
+
+      const barTrack = document.createElement("div");
+      barTrack.style.cssText = "width:100%;height:4px;background:rgba(255,77,94,0.2);";
+
+      const barFill = document.createElement("div");
+      barFill.style.cssText = [
+        "width:100%",
+        "height:100%",
+        "background:#ff4d5e",
+        "transform-origin:left center",
+        `transition:transform ${DURATION_MS}ms linear`
+      ].join(";");
+
+      barTrack.appendChild(barFill);
+      body.appendChild(header);
+      body.appendChild(msg);
+      card.appendChild(body);
+      card.appendChild(barTrack);
+      container.appendChild(card);
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          barFill.style.transform = "scaleX(0)";
+        });
+      });
+
+      setTimeout(removeCard, DURATION_MS);
+    }
+
+    window.addEventListener("error", (event) => {
+      if (event.target && event.target !== window && (event.target.tagName === "SCRIPT" || event.target.tagName === "LINK")) {
+        const src = event.target.src || event.target.href || "unknown resource";
+        renderToast("Resource Load Error", `Failed to load ${event.target.tagName.toLowerCase()}: ${src}`);
+        return;
+      }
+      const loc = event.filename ? `\n@ ${event.filename.split("/").pop()}:${event.lineno}:${event.colno}` : "";
+      const stack = event.error && event.error.stack ? `\n${event.error.stack}` : "";
+      renderToast("JS Error", `${event.message}${loc}${stack}`);
+    }, true);
+
+    window.addEventListener("unhandledrejection", (event) => {
+      const reason = event.reason;
+      const text = reason && reason.stack ? reason.stack : String(reason);
+      renderToast("Unhandled Rejection", text);
+    });
+
+    const origConsoleError = console.error;
+    console.error = function (...args) {
+      origConsoleError.apply(console, args);
+      const text = args.map((a) => (a instanceof Error ? a.stack || a.message : typeof a === "object" ? JSON.stringify(a) : String(a))).join(" ");
+      renderToast("console.error", text);
+    };
+
+    window.debugToast = renderToast;
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", ensureContainer, { once: true });
+    } else {
+      ensureContainer();
+    }
+  })();
+  </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Player Record</title>
@@ -476,6 +634,103 @@
       transform-origin: center; 
       flex-shrink: 0;
     }
+
+    .cheeto-side-card {
+      background: rgba(15, 19, 26, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 14px;
+      width: 100%;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #e2e8f0;
+      box-sizing: border-box;
+    }
+
+    .cheeto-side-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #94a3b8;
+    }
+
+    .cheeto-badge {
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .cheeto-gauge-wrap {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 4px 0 8px;
+    }
+
+    .cheeto-gauge-svg {
+      width: 210px;
+      height: 122px;
+      overflow: visible;
+    }
+
+    .cheeto-needle {
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-origin: 110px 104px;
+    }
+
+    .cheeto-arc-active {
+      transition: stroke-dashoffset 0.45s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
+    }
+
+    .cheeto-fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .cheeto-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .cheeto-field.full {
+      grid-column: span 2;
+    }
+
+    .cheeto-field label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #64748b;
+    }
+
+    .cheeto-field input {
+      width: 100%;
+      box-sizing: border-box;
+      background: rgba(8, 11, 16, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 5px;
+      padding: 5px 8px;
+      color: #f1f5f9;
+      font-family: inherit;
+      font-size: 12px;
+      outline: none;
+    }
+
+    .cheeto-field input:focus {
+      border-color: #f97316;
+    }
   </style>
 </head>
 <body>
@@ -490,8 +745,74 @@
       </div>
     </article>
 
-    <div class="grid">
-      <div class="alias-column">
+    <div class="grid" id="side-content">
+      <div class="alias-column" id="alias-main">
+        <section id="cheetometer">
+          <aside class="cheeto-side-card" id="cheeto-widget">
+  <div class="cheeto-side-header">
+    <span>Kinematic Suspicion</span>
+    <span class="cheeto-badge" id="cg-tier">NO DATA</span>
+  </div>
+
+  <div class="cheeto-gauge-wrap">
+    <svg class="cheeto-gauge-svg" viewBox="0 0 220 126" aria-label="Cheeto Speedometer">
+      <defs>
+        <linearGradient id="cg-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#38bdf8" />
+          <stop offset="35%" stop-color="#34d399" />
+          <stop offset="70%" stop-color="#facc15" />
+          <stop offset="100%" stop-color="#f97316" />
+        </linearGradient>
+      </defs>
+      <path d="M 28 104 A 82 82 0 0 1 192 104"
+            fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="12" stroke-linecap="round" />
+      <path id="cg-arc" class="cheeto-arc-active"
+            d="M 28 104 A 82 82 0 0 1 192 104"
+            fill="none" stroke="url(#cg-grad)" stroke-width="12" stroke-linecap="round"
+            stroke-dasharray="257.6" stroke-dashoffset="257.6" />
+      <g id="cg-ticks" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"></g>
+      <text x="16" y="121" fill="#64748b" font-size="9" font-weight="700">0 CLEAN</text>
+      <text x="160" y="121" fill="#f97316" font-size="9" font-weight="700">100 CHEATER</text>
+      <g id="cg-needle" class="cheeto-needle" transform="rotate(-90)">
+        <polygon points="107,104 110,32 113,104" fill="#f97316" />
+        <circle cx="110" cy="104" r="6" fill="#0f172a" stroke="#f97316" stroke-width="2.5" />
+      </g>
+      <text id="cg-pct-text" x="110" y="84" text-anchor="middle" fill="#f8fafc" font-size="22" font-weight="800">0.0%</text>
+    </svg>
+  </div>
+
+  <div class="cheeto-fields">
+    <div class="cheeto-field">
+      <label for="cg-in-pct">Cheater %</label>
+      <input style="appearance: textfield;" id="cg-in-pct" readonly type="number" step="0.01" min="0" max="100" value="0" />
+    </div>
+    <div class="cheeto-field">
+      <label for="cg-in-kills">Kills</label>
+      <input id="cg-in-kills" type="text" readonly value="0" />
+    </div>
+    <div class="cheeto-field" hidden>
+      <label for="cg-in-snapbacks" hidden>Snapbacks</label>
+      <input id="cg-in-snapbacks" hidden type="text" readonly value="0" />
+    </div>
+    <div class="cheeto-field" hidden>
+      <label for="cg-in-maxsnap" hidden>Max Snap (°)</label>
+      <input id="cg-in-maxsnap" hidden type="text" readonly value="0.00" />
+    </div>
+    <div class="cheeto-field">
+      <label for="cg-in-outliers">Outliers</label>
+      <input id="cg-in-outliers" type="text" readonly value="0" />
+    </div>
+    <div class="cheeto-field">
+      <label for="cg-in-accel">Accel P95</label>
+      <input id="cg-in-accel" type="text" readonly value="0.00" />
+    </div>
+    <div class="cheeto-field full">
+      <label for="cg-in-demos">Demos Analyzed</label>
+      <input id="cg-in-demos" type="text" readonly value="0" />
+    </div>
+  </div>
+</aside>
+        </section>
         <section id="discrim-tf-player">
           <img src="tf.svg" id="loader" class="loader" alt="Spinner SVG" width="25" height="25">
           <button id="toggle-expand-btn" class="expand-btn">Expand</button>
@@ -534,7 +855,7 @@
         <a class="home-button" href="/tfrecords.html?">Return to homepage</a>
       </div>
 
-      <section>
+      <section id="matches-played">
         <h2>Played matches</h2>
         <div id="matches" class="matches">
           <div class="skeleton match match-shimmer" aria-label="Loading match"></div>
@@ -546,3 +867,71 @@
   </main>
 </body>
 </html>
+<script>
+window.CheetoGauge = (() => {
+  const ARC_LEN = 257.6;
+  const cx = 110, cy = 104;
+
+  const ticksGroup = document.getElementById("cg-ticks");
+  if (ticksGroup) {
+    for (let i = 0; i <= 10; i++) {
+      const angle = (-180 + i * 18) * (Math.PI / 180);
+      const r1 = i % 5 === 0 ? 66 : 70;
+      const r2 = 75;
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", (cx + r1 * Math.cos(angle)).toFixed(1));
+      line.setAttribute("y1", (cy + r1 * Math.sin(angle)).toFixed(1));
+      line.setAttribute("x2", (cx + r2 * Math.cos(angle)).toFixed(1));
+      line.setAttribute("y2", (cy + r2 * Math.sin(angle)).toFixed(1));
+      ticksGroup.appendChild(line);
+    }
+  }
+
+  function getTier(pct) {
+    if (pct >= 75) return { label: "CHEATER", color: "#f97316" };
+    if (pct >= 50) return { label: "SUSPECT", color: "#facc15" };
+    if (pct >= 35) return { label: "CLEAN", color: "#34d399" };
+    return { label: "CLEAN", color: "#38bdf8" };
+  }
+
+  function setGauge(pct) {
+    const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+    const deg = -90 + (clamped / 100) * 180;
+    const offset = ARC_LEN * (1 - clamped / 100);
+    const tier = getTier(clamped);
+
+    document.getElementById("cg-needle").setAttribute("transform", `rotate(${deg.toFixed(2)})`);
+    document.getElementById("cg-arc").style.strokeDashoffset = offset.toFixed(2);
+    document.getElementById("cg-pct-text").textContent = `${clamped.toFixed(1)}%`;
+
+    const badge = document.getElementById("cg-tier");
+    badge.textContent = tier.label;
+    badge.style.color = tier.color;
+    badge.style.borderColor = tier.color;
+  }
+
+  document.getElementById("cg-in-pct")?.addEventListener("input", (e) => {
+    setGauge(e.target.value);
+  });
+
+  function renderPlayer(playerObj) {
+    if (!playerObj) {
+      setGauge(0);
+      document.getElementById("cg-tier").textContent = "UNTRACKED";
+      return;
+    }
+    const pct = playerObj.cheeto_pct ?? 0;
+    setGauge(pct);
+
+    document.getElementById("cg-in-pct").value = Number(pct).toFixed(2);
+    document.getElementById("cg-in-kills").value = playerObj.kills ?? 0;
+    document.getElementById("cg-in-snapbacks").value = playerObj.snapbacks ?? 0;
+    document.getElementById("cg-in-maxsnap").value = Number(playerObj.max_snap ?? 0).toFixed(2);
+    document.getElementById("cg-in-outliers").value = playerObj.outliers ?? 0;
+    document.getElementById("cg-in-accel").value = Number(playerObj.accel_p95 ?? 0).toFixed(2);
+    document.getElementById("cg-in-demos").value = playerObj.demos ?? 0;
+  }
+
+  return { renderPlayer, setGauge };
+})();
+</script>

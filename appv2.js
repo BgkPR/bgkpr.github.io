@@ -1,4 +1,4 @@
-import { switchElements, getElements, getLastKnownMatch, clearFirstElementChild, getAllMatches, getUsers, getElementById, getAllMatchChatMessages, getMessagesForUser, getMatchChatMessages } from "./IAA.js";
+import { switchElements, getElements, getLastKnownMatch, clearFirstElementChild, getAllMatches, getUsers, getElementById, getAllMatchChatMessages, getMatchChatMessages } from "./IAA.js";
 console.log("TFRecords - v2.0α");
 console.log(`Base path: ${(window.location.href.substring(0, window.location.href.lastIndexOf('/')) + '/')}`);
 if(typeof process != "undefined" && process.env.ENV_PROD_URL && window.location.origin === process.env.ENV_PROD_URL) {
@@ -73,6 +73,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                     seenSteamIds.add(matchingPlayer.steamid);
                 }
             }
+            const RECORDER = {"[U:1:257436844]":["LHC"], "[U:1:1108644940]":["sonorK","Kronos"], "[U:1:189223304]": ["LHC"], "[U:1:1017575286]": ["ATLAS"]}
+
             const limitedMatches = uniqueMatches.slice(0, 4);
             let dropdown = document.getElementById("playerMatchDropdown");
             if (!dropdown) {
@@ -102,6 +104,18 @@ document.addEventListener("DOMContentLoaded", async () => {
             option.addEventListener("auxclick", () => {
                 switchElements(mainPageSwitches, {"matchInfo": true, "matchesContainer": true})
                     displayMatchDetails(match, match.players);
+                });
+            });
+
+            Object.entries(RECORDER).forEach(([steamid, usernames]) => {
+                usernames.forEach(username => {
+                    if (filterText.includes(username.toLowerCase())) {
+                        const option = document.createElement("a");
+                        option.classList.add("dropdown-item");
+                        option.href = `/player.html?user=${steamid}`;
+                        option.textContent = username;
+                        dropdown.appendChild(option);
+                    }
                 });
             });
             repositionPlayerMatchDropdown();
